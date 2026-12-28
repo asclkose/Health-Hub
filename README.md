@@ -1,6 +1,6 @@
 # Health Hub
 
-Track strength sessions, runs, weigh-ins and follow-ups in one browser. Try the fictional demo first, then start a separate journal with **Use my log**.
+Track strength sessions, runs, weigh-ins and follow-ups, and cook from your own recipes, all in one browser. Try the fictional demo first, then start a separate journal with **Use my log**.
 
 ## Run locally
 
@@ -20,6 +20,16 @@ Open [http://127.0.0.1:4173](http://127.0.0.1:4173). There are no dependencies t
 2. Enter reps and optionally a load in pounds. Mark a set **Done** to start the rest timer. Tap the check again to edit the set.
 3. Finish the workout to log checked sets. The next session starts with your last completed sets for those exercises.
 
+## First recipe
+
+1. Open **Recipes** and paste in a name, the ingredients and the steps, one per line. Bullets and step numbers are removed for you.
+2. Search by name, ingredient or step to find it again.
+3. Choose **Cook step by step** for one step at a time in large type. A step that mentions a time, such as "simmer for 20-25 minutes", gets a timer button. A range starts at its short end.
+
+![A lentil soup recipe in step-by-step cooking, with a running timer](docs/cooking.png)
+
+## Views
+
 | View | What you can do |
 | --- | --- |
 | Overview | See the next rotation, recent sessions, 12 weeks of activity and sets by area over the last 28 days. |
@@ -35,9 +45,9 @@ Strength estimates use the Epley formula for sets of up to 15 reps. Trends compa
 ## Where data goes
 
 - **Demo** starts on every page load. Its numbers are generated in memory. Demo changes disappear on reload.
-- **My log** saves a separate journal and workout draft in this browser’s local storage. After reloading, choose **Use my log** again. Use the same browser, address and port.
+- **My log** saves a separate journal, recipes and workout draft in this browser’s local storage. After reloading, choose **Use my log** again. Use the same browser, address and port.
 - **Privacy** depends on the device. Storage is unencrypted. Anyone with access to this browser profile or code running on the same origin can read it. Use a trusted, dedicated origin. Avoid sensitive entries on a shared device.
-- **Manage log → Erase my log** removes this journal and draft. Clearing browser data also removes them. There is no cloud account, sync, telemetry or backup. Keep a separate copy of anything you cannot lose.
+- **Manage log → Erase my log** removes this journal, its recipes and the draft. Clearing browser data also removes them. There is no cloud account, sync, telemetry or backup. Keep a separate copy of anything you cannot lose.
 
 The app uses a network policy that blocks outgoing connections from its scripts. It has no remote fonts, trackers, health-provider integrations or background workers. Only the static files in `app/` are needed to run the UI.
 
