@@ -1,0 +1,87 @@
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  try {
+    for (const width of [390, 1366]) {
+      const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width < 500,
+        isMobile: width < 500, colorScheme: width < 500 ? 'dark' : 'light', reducedMotion: width < 500 ? 'reduce' : 'no-preference' });
+      const requests = [], errors = [];
+      page.on('request', r => requests.push(r.url()));
+      page.on('pageerror', e => errors.push(e.message));
+      page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      page.setDefaultTimeout(8000);
+      const button = name => page.getByRole('button', { name, exact: true }).click();
+      const tab = name => page.locator('nav').getByText(name, { exact: true }).click();
+      const fill = (name, text) => page.locator('[name="' + name + '"]').first().fill(text);
+      const open = async () => { await button('Use my log'); await button('Open my log'); };
+      const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('health-hub.journal.v1')));
+      const start = () => page.getByText('Start workout', { exact: false }).click();
+      await page.goto('http://127.0.0.1:4173');
+      await page.evaluate(() => localStorage.setItem('unrelated', 'keep'));
+      requests.length = 0;
+      await start();
+      await page.locator('.tick').first().click();
+      await page.locator('#remaining').waitFor();
+      await button('+15s');
+      await button('Skip');
+      await button('Finish workout');
+      await button('Finish');
+      assert.equal(await stored(), null);
+      await open();
+      assert.equal(await page.locator('.metric .number').first().textContent(), '0sessions');
+      await start();
+      await page.locator('#reps-0-0').fill('8');
+      await page.locator('#load-0-0').fill('32.5');
+      await page.locator('#tick-0-0').click();
+      assert.equal((await stored()).draft.exercises[0].sets[0].done, true);
+      assert.deepEqual(requests, []);
+      await page.reload();
+      assert.equal(await page.locator('#mode').textContent(), 'Demo data');
+      requests.length = 0;
+      await open();
+      await page.getByText('Resume workout', { exact: false }).click();
+      await fill('name', 'Custom lift');
+      await button('Add exercise');
+      await button('Finish workout');
+      await button('Finish');
+      assert.equal((await stored()).workouts[0].exercises[0].sets[0].load, 32.5);
+      await tab('Exercises');
+      await page.locator('input[type=search]').fill('bench');
+      await page.locator('summary').click();
+      await tab('Weight');
+      await fill('lb', '165.2');
+      await button('Save weight');
+      await fill('lb', '166.7');
+      await button('Save weight');
+      await button('Replace');
+      assert.equal((await stored()).weights[0].lb, 166.7);
+      await tab('Runs');
+      await fill('miles', '3');
+      await fill('minutes', '25');
+      await fill('seconds', '30');
+      await button('Log run');
+      assert.equal((await stored()).runs[0].pace, 510);
+      await tab('Issues');
+      await fill('title', 'Example');
+      await fill('note', '<b>Plain text</b>');
+      await button('Add issue');
+      assert.equal(await page.locator('#view b').count(), 0);
+      await page.locator('[name=note]').last().fill('Another entry');
+      await button('Add note');
+      await button('Resolve');
+      await button('Reopen');
+      assert.equal((await stored()).issues[0].entries.length, 4);
+      await button('Manage log');
+      await button('Erase my log');
+      await button('Erase everything');
+      assert.equal(await stored(), null);
+      assert.equal(await page.evaluate(() => localStorage.getItem('unrelated')), 'keep');
+      assert.deepEqual(errors, []);
+      assert.deepEqual(requests, []);
+      console.log('PASS', width, 'demo isolation, draft recovery, all six tabs, text handling, zero network, scoped erase');
+      await page.close();
+    }
+  } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });
