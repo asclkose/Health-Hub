@@ -1,5 +1,6 @@
 {
   "name": "health-hub",
+  "description": "Log workouts, runs, weight and recipes in your browser. No account, no tracking, no dependencies.",
   "private": true,
   "scripts": {
     "start": "node server.cjs",
