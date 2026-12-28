@@ -51,11 +51,11 @@ Strength estimates use the Epley formula for sets of up to 15 reps. Trends compa
 - **Privacy** depends on the device. Storage is unencrypted. Anyone with access to this browser profile or code running on the same origin can read it. Use a trusted, dedicated origin. Avoid sensitive entries on a shared device.
 - **Manage log → Erase my log** removes this journal, its recipes and the draft. Clearing browser data also removes them. There is no cloud account, sync, telemetry or backup. Keep a separate copy of anything you cannot lose.
 
-The app uses a network policy that blocks outgoing connections from its scripts. It has no remote fonts, trackers, health-provider integrations or background workers. Only the static files in `app/` are needed to run the UI.
+The app’s content security policy blocks outgoing script connections and form submissions. The included server also prevents other pages from embedding the journal and disables camera, microphone and location access. It has no remote fonts, trackers, health-provider integrations or background workers. Only the static files in `app/` are needed to run the UI.
 
 ## Development
 
-Run `npm test` to check the calculations and state transitions. For the optional Chromium checks, keep the local server running and use another terminal.
+Run `npm test` to check the calculations, state transitions and server protections. The optional Chromium tests start their own temporary loopback server.
 
 ```sh
 npm install --no-save --package-lock=false playwright
