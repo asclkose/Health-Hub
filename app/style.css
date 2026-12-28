@@ -32,7 +32,7 @@ body, h1, h2, p { margin: 0; }
 body { overflow-wrap: anywhere; }
 .wrap { max-width: 1140px; padding-inline: clamp(16px, 4vw, 48px); margin: auto; }
 header { background: var(--card); border-bottom: 1px solid var(--line); }
-button, input, select {
+button, input, select, textarea {
   border-radius: 9px;
   padding: 0.6rem 0.95rem;
   min-width: 0;
@@ -121,13 +121,14 @@ details p { margin: 8px 0; }
 details .line { font-size: 0.88rem; align-items: start; }
 details .line > span { max-width: 63%; }
 label { display: grid; gap: 5px; }
-input, select { color: var(--ink); width: 100%; font-size: 1rem; }
+input, select, textarea { color: var(--ink); width: 100%; font-size: 1rem; }
 .inline { gap: 7px; flex: none; }
 .inline select { width: auto; }
 .workout { max-width: 710px; margin: auto; }
 .session-head { position: sticky; z-index: 1; top: 0; display: grid; gap: 10px; background: var(--page); padding-block: 10px; }
 .rest { background: var(--soft); padding: 8px 12px; border-radius: 10px; gap: 6px; }
-.rest strong { margin-right: auto; }
+.rest strong { margin-right: auto; white-space: nowrap; }
+.rest button { flex: none; white-space: nowrap; }
 .rest button { padding-inline: 0.6rem; }
 .set { display: grid; align-items: center; grid-template-columns: 2rem 1fr 1fr 4.5rem; gap: 10px; }
 .set.labels { text-align: center; }
@@ -135,6 +136,14 @@ input, select { color: var(--ink); width: 100%; font-size: 1rem; }
 input:disabled { background: var(--page); opacity: 0.88; }
 html { scroll-padding-top: 140px; }
 #status { margin: 0 0 1rem; padding: 14px; background: var(--soft); border-radius: 10px; }
+textarea { min-height: 7rem; resize: vertical; }
+.cook { max-width: 710px; width: 100%; margin: auto; }
+.cook .step { font-size: clamp(1.35rem, 4.5vw, 1.8rem); line-height: 1.35; min-height: 8rem; padding-block: 12px; }
+.cook .step:focus { outline: none; }
+.cook .next { flex: 1; min-height: 56px; }
+.cook .back { min-height: 56px; }
+.items { margin: 0; padding-left: 1.25rem; display: grid; gap: 8px; }
+.wrap-row { display: flex; flex-wrap: wrap; gap: 8px; }
 dialog { max-width: min(430px, 92%); }
 dialog p { margin-block: 18px; }
 dialog::backdrop { background: #05251d66; }
@@ -155,7 +164,7 @@ dialog::backdrop { background: #05251d66; }
   .brand img { width: 28px; height: 28px; }
   .brand button { font-size: 0.83rem; padding-inline: 9px; }
   .mode { font-size: 0.75rem; padding: 4px 7px; }
-  nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
+  nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
   nav button { font-size: 0.86rem; padding-block: 8px; }
   .heading { padding-block: 20px 14px; }
   .row, .line { gap: 8px; }

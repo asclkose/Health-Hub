@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const assets = new Map([
   ['/index.html', 'text/html'], ['/style.css', 'text/css'], ['/mark.svg', 'image/svg+xml'],
-  ...['health', 'workout', 'demo', 'app'].map(name => ['/' + name + '.js', 'text/javascript'])
+  ...['health', 'workout', 'recipes', 'demo', 'app'].map(name => ['/' + name + '.js', 'text/javascript'])
 ]);
 
 http.createServer(async (request, response) => {

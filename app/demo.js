@@ -26,6 +26,15 @@
       log.weights.push({ date: date(i * 2 - 46), lb: Math.round((158 + Math.sin(i * 1.8) - i / 9) * 10) / 10 });
     }
     log.issues.push(H.updateIssue({ title: 'Shoe rub', status: 'open', entries: [] }, date(-2), 'Check the fit of the new running shoes.'));
+    log.recipes = [
+      { name: 'Red lentil soup', servings: 4, kcal: 310, protein: 17,
+        ingredients: ['1.5 cups red lentils', '1 onion', '2 carrots', '1 can chopped tomatoes', '5 cups vegetable stock', '2 tsp cumin'],
+        steps: ['Chop the onion and carrots. Soften them in a little oil for 8 minutes.', 'Stir in the cumin for 30 seconds.',
+          'Add the lentils, tomatoes and stock. Bring to a boil.', 'Simmer for 20-25 minutes, until the lentils fall apart.', 'Season and serve.'] },
+      { name: 'Overnight oats', servings: 1, kcal: 390, protein: 21,
+        ingredients: ['1/2 cup rolled oats', '1/2 cup milk', '1/2 cup plain yogurt', '1 tbsp chia seeds', 'A handful of berries'],
+        steps: ['Stir everything except the berries together in a jar.', 'Cover and chill for 8 hours.', 'Top with the berries.'] }
+    ];
     return log;
   }
   if (typeof module === 'object') module.exports = demo;
