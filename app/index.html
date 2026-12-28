@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Health Hub</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="health.js"></script>
+  <script defer src="workout.js"></script>
+  <script defer src="demo.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="row brand">
+        <strong><img src="mark.svg" alt="" width="34" height="34">Health Hub</strong>
+        <span class="mode" id="mode">Demo data</span>
+        <button id="storage" type="button">Use my log</button>
+      </div>
+      <nav id="nav" aria-label="Health"></nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="row heading"><h1 tabindex="-1" id="title">Overview</h1><span class="muted" id="today"></span></div>
+    <p id="status" role="status" hidden></p>
+    <noscript>This journal needs JavaScript to run locally.</noscript>
+    <div id="view"></div>
+    <footer id="privacy"></footer>
+  </main>
+  <dialog aria-labelledby="dialogTitle">
+    <h2 id="dialogTitle"></h2>
+    <p id="explain"></p>
+    <div class="row actions" id="choices"></div>
+  </dialog>
+</body>
+</html>
