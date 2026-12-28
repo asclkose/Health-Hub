@@ -1,9 +1,12 @@
 const { chromium } = require('playwright');
+const { createServer } = require('../server.cjs');
 const assert = require('node:assert/strict');
 
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  const server = createServer();
   try {
+    await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
     for (const width of [390, 1366]) {
       const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width < 500,
         isMobile: width < 500, colorScheme: width < 500 ? 'dark' : 'light', reducedMotion: width < 500 ? 'reduce' : 'no-preference' });
@@ -18,7 +21,7 @@ const assert = require('node:assert/strict');
       const open = async () => { await button('Use my log'); await button('Open my log'); };
       const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('health-hub.journal.v1')));
       const start = () => page.getByText('Start workout', { exact: false }).click();
-      await page.goto('http://127.0.0.1:4173');
+      await page.goto('http://127.0.0.1:' + server.address().port);
       await page.evaluate(() => localStorage.setItem('unrelated', 'keep'));
       requests.length = 0;
       await start();
@@ -110,5 +113,8 @@ const assert = require('node:assert/strict');
       console.log('PASS', width, 'demo isolation, draft recovery, all seven tabs, text handling, zero network, scoped erase');
       await page.close();
     }
-  } finally { await browser.close(); }
+  } finally {
+    server.close();
+    await browser.close();
+  }
 })().catch(e => { console.error(e); process.exitCode = 1; });
