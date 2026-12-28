@@ -1,6 +1,8 @@
 # Health Hub
 
-Track strength sessions, runs, weigh-ins and follow-ups, and cook from your own recipes, all in one browser. Try the fictional demo first, then start a separate journal with **Use my log**.
+**Log workouts, runs, weight and recipes in your browser. No account, no tracking, no dependencies.**
+
+Plan the next session, time your rests, follow your trends and cook from your own recipes one step at a time. Try the fictional demo first, then start a separate journal with **Use my log**.
 
 ## Run locally
 
