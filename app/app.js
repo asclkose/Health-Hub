@@ -1,14 +1,14 @@
 /* All journal data stays in this document or, by explicit choice, this browser. */
 (() => {
   'use strict';
-  const H = window.Health, W = window.Workout;
+  const H = window.Health, W = window.Workout, R = window.Recipes;
   const $ = id => document.getElementById(id);
   const key = 'health-hub.journal.v1';
   const today = () => H.localDay(Date.now());
   const demo = window.demo(H, W, today());
-  let log = demo, snapshot = null, tab = 'Overview', model, plan, timer;
+  let log = demo, snapshot = null, tab = 'Overview', model, plan, timer, reading = null, cook = null, kitchen = null;
   const personal = () => log !== demo;
-  const pages = { Overview: dashboard, Workout: workout, Exercises: exercises, Runs: runs, Weight: weight, Issues: issues };
+  const pages = { Overview: dashboard, Workout: workout, Exercises: exercises, Recipes: recipes, Runs: runs, Weight: weight, Issues: issues };
 
   // User text is always a text node, including issue notes and custom exercise names.
   function el(tag, props = {}, ...children) {
@@ -69,7 +69,7 @@
   function switchLog(next, stored = null) {
     log = next;
     snapshot = stored;
-    plan = null;
+    plan = reading = cook = kitchen = null;
     go('Overview');
   }
 
@@ -78,6 +78,8 @@
       const stored = localStorage.getItem(key);
       const data = stored === null ? H.blank() : JSON.parse(stored);
       if (data.version !== 1 || ![data.weights, data.workouts, data.runs, data.issues].every(Array.isArray)) throw Error();
+      data.recipes ??= []; // logs saved before the Recipes tab
+      if (!Array.isArray(data.recipes) || !data.recipes.every(R.valid)) throw Error();
       H.overview(data, today());
       switchLog(data, stored);
     } catch {
@@ -124,7 +126,7 @@
     render();
   }
 
-  for (const name of Object.keys(pages)) $('nav').append(btn(name, () => go(name)));
+  for (const name of Object.keys(pages)) $('nav').append(btn(name, () => { if (name === 'Recipes') reading = cook = null; go(name); }));
 
   function render() {
     clearTimeout(timer);
@@ -247,6 +249,12 @@
 
   function updateTimer() {
     clearTimeout(timer);
+    const cooking = $('kitchen');
+    if (cooking && kitchen && !document.hidden) {
+      const left = Math.max(0, Math.ceil((kitchen.endsAt - Date.now()) / 1000));
+      cooking.textContent = left ? clock(left) : 'Time’s up';
+      if (left) timer = setTimeout(updateTimer, 500);
+    }
     const output = $('remaining');
     if (!output || !log.draft?.rest || document.hidden) return;
     const left = W.restLeft(log.draft.rest, Date.now());
@@ -367,6 +375,66 @@
     return card(heading(title), chart(points.map(value), title),
       points.length > 1 ? row(...[points[0], points.at(-1)].map(rec =>
         small(format(value(rec)) + ' · ' + niceDate(rec.date)))) : null);
+  }
+
+  const facts = r => [r.servings && plural(r.servings, 'serving'), r.kcal !== null && r.kcal + ' kcal', r.protein !== null && r.protein + ' g protein']
+    .filter(Boolean).join(' · ');
+  const items = (tag, list) => el(tag, { class: 'items' }, list.map(line => el('li', {}, line)));
+  // One timer, by wall clock, so it stays right while another tab is open. It is not saved.
+  const kitchenBar = () => kitchen && box('rest', small(kitchen.name + ' · ' + kitchen.label), el('strong', { id: 'kitchen', role: 'timer' }),
+    btn('Stop timer', () => { kitchen = null; render(); }));
+
+  function recipes() {
+    if (reading && cook !== null) return cooking();
+    if (reading) return reader();
+    const list = box('stack');
+    function filter(value) {
+      const rows = R.search(log.recipes, value).sort((a, b) => a.name.localeCompare(b.name));
+      list.replaceChildren(...(rows.length ? rows.map(r => btn([el('strong', {}, r.name), small(facts(r) || plural(r.steps.length, 'step'))],
+        () => { reading = r; go('Recipes'); }, 'metric card')) : [empty(log.recipes.length ? 'No matching recipes.' : 'Your recipes will appear here.')]));
+    }
+    filter('');
+    const area = (label, name, required) => el('label', {}, label, el('textarea', { name, required, maxlength: 12000, rows: 5 }));
+    const add = form([field('Name', 'name', { pattern: '.*\\S.*' }),
+      box('pair', numeric('Servings (optional)', 'servings', 1, 100, 1, false), numeric('Calories each (optional)', 'kcal', 0, 10000, 1, false)),
+      numeric('Protein each (g, optional)', 'protein', 0, 1000, 0.1, false),
+      area('Ingredients, one per line', 'ingredients', false), area('Steps, one per line', 'steps', true)], 'Save recipe', data => {
+      const recipe = R.make(Object.fromEntries(data));
+      log.recipes.push(recipe);
+      commit('Recipe saved.');
+    });
+    return box('stack', kitchenBar(), box('columns', box('stack', el('input', { type: 'search', placeholder: 'Search recipes or ingredients',
+      'aria-label': 'Search recipes', oninput: e => filter(e.target.value) }), list), card(heading('Add a recipe'), add)));
+  }
+
+  function reader() {
+    const r = reading;
+    return box('stack', btn('← All recipes', () => { reading = null; go('Recipes'); }, 'link'), kitchenBar(),
+      card(heading(r.name), facts(r) && small(facts(r)), btn('Cook step by step →', () => { cook = 0; go('Recipes'); }, 'primary full')),
+      box('columns', card(heading('Ingredients'), r.ingredients.length ? items('ul', r.ingredients) : empty('None listed.')),
+        card(heading('Steps'), items('ol', r.steps))),
+      btn('Delete recipe', () => ask('Delete recipe?', 'This recipe will be removed from your log.', ['Delete', () => {
+        log.recipes = log.recipes.filter(item => item !== r);
+        reading = null;
+        commit('Recipe deleted.');
+      }, 'danger']), 'link'));
+  }
+
+  function cooking() {
+    const r = reading, last = cook === r.steps.length - 1;
+    const turn = to => { cook = to; render(); $('step').focus({ preventScroll: true }); };
+    const times = R.durations(r.steps[cook]);
+    return box('cook stack', kitchenBar(), card(row(heading(r.name), btn('Close', () => { cook = null; go('Recipes'); }, 'link')),
+      small('Step ' + (cook + 1) + ' of ' + r.steps.length),
+      el('p', { class: 'step', id: 'step', tabindex: '-1' }, r.steps[cook]),
+      times.length > 0 && box('wrap-row', times.map(t => btn('Start ' + t.label + ' timer', () => {
+        const start = () => { kitchen = { name: r.name, label: t.label, endsAt: Date.now() + t.seconds * 1000 }; render(); };
+        if (kitchen && kitchen.endsAt > Date.now()) ask('Replace the timer?', 'The ' + kitchen.label + ' timer is still running.', ['Start new timer', start]);
+        else start();
+      }))),
+      row(btn('Back', () => turn(cook - 1), 'back', { disabled: cook === 0 }),
+        btn(last ? 'Finish' : 'Next', () => { if (last) { cook = null; go('Recipes'); } else turn(cook + 1); }, 'primary next')),
+      r.ingredients.length > 0 && el('details', {}, el('summary', {}, 'Ingredients'), items('ul', r.ingredients))));
   }
 
   function runs() {

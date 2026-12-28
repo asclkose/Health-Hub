@@ -91,3 +91,16 @@ test('resolve and reopen preserve issue notes', () => {
   assert.equal(start.entries.length, 1);
   assert.deepEqual(reopened.entries.map(e => e.kind), ['note', 'note', 'resolved', 'reopened']);
 });
+
+test('recipes keep amounts, drop list marks and find timers', () => {
+  const R = require('../app/recipes.js');
+  const r = R.make({ name: ' Stew ', servings: '', kcal: '0', protein: '', ingredients: '- 1.5 cups rice\n\n2 eggs', steps: '1. Bake at 350 for 1 h 30 min\n2) Rest 8-10 minutes' });
+  assert.deepEqual(r, { name: 'Stew', servings: null, kcal: 0, protein: null, ingredients: ['1.5 cups rice', '2 eggs'], steps: ['Bake at 350 for 1 h 30 min', 'Rest 8-10 minutes'] });
+  assert.deepEqual(r.steps.map(s => R.durations(s)[0].seconds), [5400, 480]);
+  assert.deepEqual(R.durations('Bake at 350 F with 2 hams'), []);
+  assert.throws(() => R.make({ name: 'Stew', steps: ' ' }));
+  assert.equal(R.search([r], 'rice rest').length, 1);
+  assert.equal(R.search([r], 'rice tofu').length, 0);
+  assert.equal(R.valid({ name: 'x', ingredients: [], steps: [1] }), false);
+  assert.ok(demo(H, W, day).recipes.every(R.valid));
+});

@@ -156,7 +156,7 @@
   }
 
   function blank() {
-    return { version: 1, workouts: [], weights: [], runs: [], issues: [], draft: null };
+    return { version: 1, workouts: [], weights: [], runs: [], issues: [], recipes: [], draft: null };
   }
 
   function overview(log, today) {
