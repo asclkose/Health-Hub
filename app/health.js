@@ -39,41 +39,58 @@
   ];
   const groupFor = name => (GROUP_RULES.find(([, rule]) => rule.test(name.toLowerCase())) || ['other'])[0];
 
+  // The overview sorts calendar days once. Find the first reading on or after the target,
+  // then compare it with the previous day that has a reading. Ties keep the earlier entry.
+  function nearestReading(weights, target, end = weights.length) {
+    if (!end) return null;
+    let low = 0, high = end;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (weights[mid].date < target) low = mid + 1;
+      else high = mid;
+    }
+    if (!low) return weights[0];
+    if (low < end && daysBetween(target, weights[low].date) < daysBetween(weights[low - 1].date, target)) {
+      return weights[low];
+    }
+    let before = low - 1;
+    while (before && weights[before - 1].date === weights[before].date) before--;
+    return weights[before];
+  }
+
   // Compare the latest entry to an actual reading near the start of the period.
   function weightChange(weights, days) {
     const last = weights[weights.length - 1];
     if (!last) return null;
     const target = shiftDay(last.date, -days);
-    const near = weights.slice(0, -1).filter(row => Math.abs(daysBetween(row.date, target)) <= Math.max(3, days / 2))
-      .sort((a, b) => Math.abs(daysBetween(a.date, target)) - Math.abs(daysBetween(b.date, target)))[0];
-    return near ? { from: near, to: last, lb: round(last.lb - near.lb), days: daysBetween(near.date, last.date) } : null;
+    const near = nearestReading(weights, target, weights.length - 1);
+    if (!near || Math.abs(daysBetween(near.date, target)) > Math.max(3, days / 2)) return null;
+    return { from: near, to: last, lb: round(last.lb - near.lb), days: daysBetween(near.date, last.date) };
   }
 
   // ---------- Exercise statistics ----------
   const oneRepMax = (load, reps) => reps === 1 ? load : load * (1 + reps / 30); // Epley: an estimate
-  const nearestWeight = (weights, day) => weights.length ? weights.reduce((best, row) =>
-    Math.abs(daysBetween(row.date, day)) < Math.abs(daysBetween(best.date, day)) ? row : best).lb : null;
 
   function buildExercises(workouts, weights, today) {
-    const all = new Map();
+    const all = new Map(), cutoff = shiftDay(today, -28);
     for (const workout of workouts) for (const item of workout.exercises) {
       if (!item.sets.length) continue;
       const key = item.label.toLowerCase();
-      if (!all.has(key)) all.set(key, { label: item.label, group: item.group, sessions: [] });
-      const exercise = all.get(key);
-      let session = exercise.sessions.find(s => s.id === workout.id);
-      if (!session) exercise.sessions.push(session = { id: workout.id, date: workout.date, sets: [] });
-      session.sets.push(...item.sets);
+      if (!all.has(key)) all.set(key, { label: item.label, group: item.group, byWorkout: new Map() });
+      const sessions = all.get(key).byWorkout;
+      if (!sessions.has(workout.id)) sessions.set(workout.id, { id: workout.id, date: workout.date, sets: [] });
+      sessions.get(workout.id).sets.push(...item.sets);
     }
-    return [...all.values()].map(exercise => {
+    return [...all.values()].map(({ label, group, byWorkout }) => {
+      const exercise = { label, group, sessions: [...byWorkout.values()] };
       exercise.sessions.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
-      const known = exercise.sessions.flatMap(s => s.sets);
       // Pull-ups and dips move the body too, so the estimate needs the body weight of that time.
-      exercise.bodyweight = /pull-?ups?|chin-?ups?|\bdips?\b/i.test(exercise.label) || known.some(set => set.load !== null && set.load <= 0);
+      exercise.bodyweight = /pull-?ups?|chin-?ups?|\bdips?\b/i.test(exercise.label) ||
+        exercise.sessions.some(s => s.sets.some(set => set.load !== null && set.load <= 0));
       for (const session of exercise.sessions) {
         const sets = session.sets.filter(set => set.load !== null && set.reps);
         session.top = sets.length ? sets.reduce((a, b) => b.load > a.load || (b.load === a.load && b.reps > a.reps) ? b : a) : null;
-        const body = exercise.bodyweight ? nearestWeight(weights, session.date) : 0;
+        const body = exercise.bodyweight ? (nearestReading(weights, session.date)?.lb ?? null) : 0;
         const estimates = body === null ? [] : sets.filter(set => set.reps <= 15 && body + set.load > 0).map(set => oneRepMax(body + set.load, set.reps) - body);
         session.estimate = estimates.length ? round(Math.max(...estimates)) : null;
         session.lifted = estimates.length ? body + session.estimate : null;
@@ -86,7 +103,7 @@
       exercise.last = dates[dates.length - 1];
       exercise.first = dates[0];
       exercise.count = new Set(dates).size;
-      exercise.recent = new Set(dates.filter(d => d > shiftDay(today, -28) && d <= today)).size;
+      exercise.recent = new Set(dates.filter(d => d > cutoff && d <= today)).size;
       exercise.every = exercise.count > 1 ? Math.round(daysBetween(exercise.first, exercise.last) / (exercise.count - 1)) : null;
       exercise.signal = signal(estimated);
       return exercise;
@@ -113,23 +130,21 @@
     const start = monday(today);
     return Array.from({ length: count }, (_, i) => {
       const from = shiftDay(start, (i - count + 1) * 7), to = shiftDay(from, 6);
-      const own = workouts.filter(w => trained(w) && w.date >= from && w.date <= to);
+      const own = workouts.filter(w => w.date >= from && w.date <= to && trained(w));
       return { from, to, sessions: own.length, lifts: new Set(own.flatMap(w => w.exercises.map(e => e.label.toLowerCase()))).size };
     });
   }
   function balance(workouts, today, days = 28) {
     const from = shiftDay(today, -days);
-    return GROUPS.map(group => {
-      let sets = 0, last = null;
-      for (const workout of workouts) for (const item of workout.exercises) {
-        if (!item.sets.length || item.group !== group.id) continue;
-        if (!last || workout.date > last) last = workout.date;
-        if (workout.date > from && workout.date <= today) sets += item.sets.length;
-      }
-      return { ...group, sets, last };
-    });
+    const areas = new Map(GROUPS.map(group => [group.id, { ...group, sets: 0, last: null }]));
+    for (const workout of workouts) for (const item of workout.exercises) {
+      const area = areas.get(item.group);
+      if (!area || !item.sets.length) continue;
+      if (!area.last || workout.date > area.last) area.last = workout.date;
+      if (workout.date > from && workout.date <= today) area.sets += item.sets.length;
+    }
+    return [...areas.values()];
   }
-
 
   function chronological(records) {
     return [...records].sort((a, b) => a.date.localeCompare(b.date));
@@ -163,9 +178,13 @@
     const workouts = log.workouts.filter(w => w.date <= today);
     const weights = chronological(log.weights.filter(w => w.date <= today));
     const exercises = buildExercises(workouts, weights, today);
-    const recent = workouts.filter(w => w.date > shiftDay(today, -28)).length;
-    const last = day => workouts.filter(w => w.day === day).map(w => w.date).sort().at(-1) || '';
-    const next = ['push', 'pull', 'legs'].sort((a, b) => last(a).localeCompare(last(b)))[0];
+    const cutoff = shiftDay(today, -28), last = new Map();
+    let recent = 0;
+    for (const w of workouts) {
+      if (w.date > cutoff) recent++;
+      if (w.date > (last.get(w.day) || '')) last.set(w.day, w.date);
+    }
+    const next = ['push', 'pull', 'legs'].sort((a, b) => (last.get(a) || '').localeCompare(last.get(b) || ''))[0];
     return { today, recent, exercises, next, weeks: weeks(workouts, today), areas: balance(workouts, today),
       weights, delta: weightChange(weights, 28), runs: chronological(log.runs.filter(r => r.date <= today)),
       open: log.issues.filter(i => i.status === 'open').length };

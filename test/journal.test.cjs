@@ -104,3 +104,35 @@ test('recipes keep amounts, drop list marks and find timers', () => {
   assert.equal(R.valid({ name: 'x', ingredients: [], steps: [1] }), false);
   assert.ok(demo(H, W, day).recipes.every(R.valid));
 });
+
+test('bodyweight estimates use the closest recorded day, keeping the earlier reading on a tie', () => {
+  const log = H.blank();
+  const exercise = { label: 'Pull-ups', group: 'back', sets: [{ load: 0, reps: 1 }] };
+  for (const offset of [-8, -4, -2, -1, 0]) {
+    log.workouts.push({ id: String(offset), date: H.shiftDay(day, offset), exercises: [exercise, exercise] });
+  }
+  const sessions = () => H.overview(log, day).exercises[0].sessions;
+  assert.ok(sessions().every(s => s.lifted === null));
+  log.weights = [
+    { date: H.shiftDay(day, -2), lb: 165 },
+    { date: H.shiftDay(day, -6), lb: 155 },
+    { date: H.shiftDay(day, -6), lb: 160 },
+    { date: H.shiftDay(day, 1), lb: 180 }
+  ];
+  const result = sessions();
+  assert.deepEqual(result.map(s => s.lifted), [155, 155, 165, 165, 165]);
+  assert.ok(result.every(s => s.sets.length === 2));
+  assert.equal(H.overview(log, day).areas.find(a => a.id === 'back').sets, 10);
+});
+
+test('the weight comparison excludes the latest entry and keeps the same 28-day window', () => {
+  const log = H.blank();
+  const last = { date: day, lb: 140 };
+  log.weights.push(last);
+  assert.equal(H.overview(log, day).delta, null);
+  log.weights.push({ date: H.shiftDay(day, -43), lb: 141 });
+  assert.equal(H.overview(log, day).delta, null);
+  const before = { date: H.shiftDay(day, -29), lb: 143 };
+  log.weights.push({ date: H.shiftDay(day, -27), lb: 144 }, before);
+  assert.deepEqual(H.overview(log, day).delta, { from: before, to: last, lb: -3, days: 29 });
+});
