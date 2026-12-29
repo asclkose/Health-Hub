@@ -30,7 +30,11 @@
   const card = (...parts) => el('section', { class: 'card' }, parts);
   const btn = (label, onclick, cls = '', attrs = {}) => el('button', { type: 'button', class: cls, onclick, ...attrs }, label);
   const cap = s => s[0].toUpperCase() + s.slice(1);
-  const niceDate = day => new Date(day + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const dateLabel = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  function niceDate(day) {
+    const date = new Date(day + 'T12:00:00');
+    return Number.isFinite(date.getTime()) ? dateLabel.format(date) : 'Invalid Date';
+  }
   const clock = seconds => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
   const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
   const setText = s => (s.load == null ? '' : s.load + ' lb × ') + plural(s.reps, 'rep');
@@ -67,6 +71,7 @@
   }
 
   function switchLog(next, stored = null) {
+    model = H.overview(next, today());
     log = next;
     snapshot = stored;
     plan = reading = cook = kitchen = null;
@@ -80,7 +85,6 @@
       if (data.version !== 1 || ![data.weights, data.workouts, data.runs, data.issues].every(Array.isArray)) throw Error();
       data.recipes ??= []; // logs saved before the Recipes tab
       if (!Array.isArray(data.recipes) || !data.recipes.every(R.valid)) throw Error();
-      H.overview(data, today());
       switchLog(data, stored);
     } catch {
       switchLog(demo);
@@ -120,7 +124,13 @@
     window.scrollTo(0, 0);
   }
 
+  // Only completed records affect the overview. Tabs and draft changes can reuse it.
   function commit(message) {
+    model = null;
+    saveAndRender(message);
+  }
+
+  function saveAndRender(message) {
     notice(message);
     save();
     render();
@@ -130,7 +140,8 @@
 
   function render() {
     clearTimeout(timer);
-    model = H.overview(log, today());
+    const day = today();
+    if (model?.today !== day) model = H.overview(log, day);
     plan ||= model.next;
     $('mode').textContent = personal() ? 'On this device' : 'Demo data';
     $('storage').textContent = personal() ? 'Manage log' : 'Use my log';
@@ -268,7 +279,7 @@
     const adjust = seconds => { W.shiftRest(draft, seconds, Date.now()); save(); updateTimer(); };
     return box('rest', small('Rest'), el('strong', { id: 'remaining', role: 'timer' }),
       btn('−15s', () => adjust(-15)), btn('+15s', () => adjust(15)),
-      btn('Skip', () => { draft.rest = null; commit(); }));
+      btn('Skip', () => { draft.rest = null; saveAndRender(); }));
   }
 
   function workout() {
@@ -279,6 +290,7 @@
       const now = Date.now();
       const record = W.record(draft, now, String(now));
       log.workouts.push(record);
+      model = null;
       log.draft = null;
       plan = null;
       go('Overview');
@@ -287,14 +299,14 @@
     };
     const add = form(field('Exercise name', 'name', { placeholder: 'e.g. Step up', pattern: '.*\\S.*' }), 'Add exercise', data => {
       W.addExercise(draft, data.get('name'), model.exercises);
-      commit();
+      saveAndRender();
       $('load-' + (draft.exercises.length - 1) + '-0').focus();
     });
     const session = box('session-head', row(heading(cap(draft.day) + ' workout'), small(done + ' / ' + total + ' sets')),
       el('progress', { max: total || 1, value: done, 'aria-label': 'Workout progress' }), restBar(draft));
     return box('stack workout', session, draft.exercises.map((exercise, i) => exerciseCard(draft, exercise, i)), card(add),
       row(btn('Discard', () => ask('Discard workout?', 'Your completed workouts will stay in the log.',
-        ['Discard draft', () => { log.draft = null; commit(); }, 'danger']), 'link'),
+        ['Discard draft', () => { log.draft = null; saveAndRender(); }, 'danger']), 'link'),
       btn('Finish workout', () => ask('Finish workout?', 'Only the ' + plural(done, 'checked set') + ' will be logged.',
         ['Finish', finish]), 'primary', { disabled: done === 0 })));
   }
@@ -307,7 +319,7 @@
     const remove = () => {
       draft.exercises.splice(i, 1);
       if (draft.rest?.after === exercise.name) draft.rest = null;
-      commit();
+      saveAndRender();
     };
     const lines = exercise.sets.map((set, j) => {
       const id = i + '-' + j;
@@ -327,15 +339,15 @@
       const tick = btn(set.done ? '✓' : 'Done', () => {
         if (!load.reportValidity() || !reps.reportValidity()) return;
         W.tick(draft, i, j, Date.now());
-        commit();
+        saveAndRender();
         $('tick-' + id).focus({ preventScroll: true });
       }, 'tick', { id: 'tick-' + id, 'aria-pressed': String(set.done), 'aria-label': 'Complete ' + exercise.name + ' set ' + (j + 1) });
       return box('set', j + 1, load, reps, tick);
     });
     return card(row(heading(exercise.name), el('label', { class: 'inline' }, 'Rest', rest)),
       box('set labels', 'Set', 'lb', 'Reps', ''), lines,
-      row(btn('+ Set', () => { W.addSet(exercise); commit(); }, '', { disabled: exercise.sets.length >= W.MAX_SETS }),
-        btn('− Set', () => { W.removeSet(exercise, exercise.sets.length - 1); commit(); }, '',
+      row(btn('+ Set', () => { W.addSet(exercise); saveAndRender(); }, '', { disabled: exercise.sets.length >= W.MAX_SETS }),
+        btn('− Set', () => { W.removeSet(exercise, exercise.sets.length - 1); saveAndRender(); }, '',
           { disabled: exercise.sets.length === 1 || exercise.sets.at(-1).done }),
         btn('Remove', () => exercise.sets.some(s => s.done)
           ? ask('Remove exercise?', 'This will discard its checked sets.', ['Remove exercise', remove, 'danger']) : remove(), 'link')));
@@ -343,21 +355,31 @@
 
   function exercises() {
     const list = box('stack');
+    // These nodes belong to this view only. Reuse session histories and charts while filtering.
+    const details = new Map();
+    function historyFor(e) {
+      if (details.has(e)) {
+        const existing = details.get(e);
+        existing.open = false;
+        return existing;
+      }
+      const best = e.best ? setText(e.best.top) : 'Reps only';
+      const values = e.sessions.filter(s => s.estimate !== null).map(s => s.estimate);
+      const entry = el('details', {}, el('summary', {}, e.label, small(best + ' · ' + e.signal.label)),
+        el('p', {}, e.signal.text + ' ' + plural(e.count, 'training day') + '.'),
+        values.length > 1 && [small('Estimated one-rep maximum · lb'), chart(values, e.label + ' estimated maximum')],
+        [...e.sessions].reverse().map(s => box('line', niceDate(s.date), small(s.sets.map(setText).join(', ')))));
+      details.set(e, entry);
+      return entry;
+    }
     function filter(value) {
-      const rows = model.exercises.filter(e => e.label.toLowerCase().includes(value.toLowerCase().trim()));
+      const query = value.toLowerCase().trim();
+      const rows = model.exercises.filter(e => e.label.toLowerCase().includes(query));
       list.replaceChildren();
       if (!rows.length) list.append(empty(model.exercises.length ? 'No matching exercises.' : 'Finish a workout to start tracking exercises.'));
       for (const group of H.GROUPS) {
         const entries = rows.filter(e => e.group === group.id);
-        if (!entries.length) continue;
-        list.append(card(heading(group.label), entries.map(e => {
-          const best = e.best ? setText(e.best.top) : 'Reps only';
-          const values = e.sessions.filter(s => s.estimate !== null).map(s => s.estimate);
-          return el('details', {}, el('summary', {}, e.label, small(best + ' · ' + e.signal.label)),
-            el('p', {}, e.signal.text + ' ' + plural(e.count, 'training day') + '.'),
-            values.length > 1 && [small('Estimated one-rep maximum · lb'), chart(values, e.label + ' estimated maximum')],
-            [...e.sessions].reverse().map(s => box('line', niceDate(s.date), small(s.sets.map(setText).join(', ')))));
-        })));
+        if (entries.length) list.append(card(heading(group.label), entries.map(historyFor)));
       }
     }
     filter('');
